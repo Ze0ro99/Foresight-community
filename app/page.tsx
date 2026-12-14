@@ -1,5 +1,3 @@
-import ResearchWorkspace from '@/components/ResearchWorkspace';
-
-export default function HomePage() {
-  return <ResearchWorkspace />;
-}
+import {PORTAL} from "@/lib/portal-contract.mjs";
+const features=["Moderated community spaces and collaboration threads","Original-preserving translated message variants","Independent translation add-on quote, separate from Premium","Team membership and proposed equal-share accounting preview","Contribution reputation and badge criteria based on verified events only"];
+export default function Home(){return <main className="page"><div className="top">FORESIGHT PATHS · PORTAL / {PORTAL.id.toUpperCase()}</div><section className="card"><p>INDEPENDENT PRODUCT WORKSPACE</p><h1>Foresight Community</h1><p>Moderated chat, language-aware collaboration and creator teams</p><div className="grid">{features.map(item=><div className="item" key={item}>{item}</div>)}</div><p style={{marginTop:28}}>This is an isolated portal foundation. Capability claims require source evidence, authorization, network separation and passing acceptance checks.</p></section></main>}
