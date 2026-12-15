@@ -1,25 +1,31 @@
 # Foresight Community
 
-A community portal foundation for moderated discussions, original-preserving translation and opt-in collaboration teams. Public chat, paid translation, team revenue sharing and rewards remain disabled until privacy, moderation, identity and Pi policy gates pass.
+A standalone collaboration workspace foundation for Foresight Paths.
 
-## Scope
-- Moderated community spaces and collaboration threads
-- Original-preserving translated message variants
-- Independent translation add-on quote, separate from Premium
-- Team membership and proposed equal-share accounting preview
-- Contribution reputation and badge criteria based on verified events only
+## Current implementation
 
-## Network isolation
-Separate `PI_MAINNET_API_BASE_URL` and `PI_TESTNET_API_BASE_URL` values are required for the selected Pi network. The app does not fall back to the other network. Never copy user or payment records between networks.
+- Responsive community workspace shell with room navigation, search and a guidelines view.
+- Arabic/English client-side preview with right-to-left / left-to-right layout.
+- Sample rooms and sample messages are illustrative only and are clearly labelled as demo content.
+- Room navigation, local search and locale switching are client-side preview interactions.
 
-## Development
+## Not live yet
+
+The current UI does **not** connect to live community data. Message sending, reporting, room creation, private-room membership, notifications, translation, voice, teams, rewards and contribution reputation remain disabled or unimplemented. The demo does not submit or persist messages.
+
+The proposed database schema and PostgreSQL 16 RLS tests live in the open community PR chain. They are not deployed to a Supabase project. Before enabling any live feature, the project requires a trusted Pi identity-to-Supabase Auth bridge, real JWT/RLS integration coverage, privacy/retention/moderation policies, operational moderators and Pi Browser acceptance tests.
+
+## Security and rollout boundaries
+
+- No Mainnet or Testnet payment, signing, wallet custody or PFO/PFOs settlement.
+- No production Supabase migration or user-data changes.
+- Treat all UI sample names, counts, messages and times as demonstration content, not real members or telemetry.
+- Keep original messages immutable if translations are added later; translations must be separately labelled and consent-based.
+
+## Validation
+
 ```bash
-npm install
 npm test
 npm run lint
 npm run build
 ```
-
-A Phase 1 moderated discussion schema is proposed in `supabase/migrations/20261215190000_community_core.sql`. It is not applied to any Supabase project and does not activate public chat. CI checks its schema invariants and runs a PostgreSQL 16 RLS integration suite with a minimal Supabase Auth compatibility shim; real Pi identity and Supabase Auth integration remain release gates. See `docs/COMMUNITY_CORE_SCHEMA.md`.
-
-The isolated repository is a foundation, not a claim that all listed services are active. Any live user content, translation billing, team revenue share, rewards or agent hosting needs a reviewed data model, RLS, consent, security and operational acceptance tests.
