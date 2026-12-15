@@ -88,7 +88,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = pg_catalog, public, auth
+set search_path = ''
 as $function$
   select coalesce(
     (auth.jwt() -> 'app_metadata' ->> 'community_role') in ('moderator', 'admin'),
@@ -101,7 +101,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = pg_catalog, public, auth
+set search_path = ''
 as $function$
   select exists (
     select 1
@@ -117,7 +117,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = pg_catalog, public, auth
+set search_path = ''
 as $function$
   select exists (
     select 1
@@ -136,7 +136,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = pg_catalog, public, auth
+set search_path = ''
 as $function$
   select exists (
     select 1
@@ -164,7 +164,7 @@ create or replace function public.community_moderate_message(
 returns void
 language plpgsql
 security definer
-set search_path = pg_catalog, public, auth
+set search_path = ''
 as $function$
 declare
   v_room_id uuid;
@@ -272,7 +272,6 @@ create policy community_members_read
   using (
     user_id = auth.uid()
     or public.community_is_moderator()
-    or public.community_is_room_member(room_id)
   );
 
 create policy community_members_join_public_room
