@@ -221,13 +221,20 @@ revoke all on table
 from anon, authenticated;
 
 grant select on public.community_rooms to authenticated;
-grant insert on public.community_rooms to authenticated;
+grant insert (slug, title, description, visibility, status, created_by)
+  on public.community_rooms to authenticated;
 grant update (title, description, visibility, status)
   on public.community_rooms to authenticated;
 
-grant select, insert, delete on public.community_room_members to authenticated;
-grant select, insert on public.community_messages to authenticated;
-grant select, insert on public.community_reports to authenticated;
+grant select, delete on public.community_room_members to authenticated;
+grant insert (room_id, user_id, role, status)
+  on public.community_room_members to authenticated;
+grant select on public.community_messages to authenticated;
+grant insert (room_id, author_id, original_body, original_locale, translation_consent)
+  on public.community_messages to authenticated;
+grant select on public.community_reports to authenticated;
+grant insert (message_id, reporter_id, reason, details)
+  on public.community_reports to authenticated;
 grant update (status) on public.community_reports to authenticated;
 grant select on public.community_moderation_events to authenticated;
 
