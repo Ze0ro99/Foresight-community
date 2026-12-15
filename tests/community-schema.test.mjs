@@ -79,6 +79,18 @@ test("moderation actions are audited and constrained to the supported action set
   assert.ok(migration.includes("actor_id, action, reason"));
 });
 
+
+test("security-definer functions pin an empty search path", () => {
+  const occurrences = migration.split("set search_path = ''").length - 1;
+  assert.equal(occurrences, 5, "all five privileged functions must pin search_path");
+});
+
+test("room membership roster is private by default", () => {
+  assert.ok(migration.includes("create policy community_members_read"));
+  assert.ok(migration.includes("user_id = auth.uid()"));
+  assert.ok(!migration.includes("or public.community_is_room_member(room_id)"));
+});
+
 test("the database migration does not enable payments, payouts, wallet or voice features", () => {
   const disabledFeatures = ["service_role", "wallet", "stellar", "payout", "voice", "payment"];
   for (const feature of disabledFeatures) {
