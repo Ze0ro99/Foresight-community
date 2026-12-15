@@ -9,23 +9,45 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: community_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d community_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/community_test
     steps:
       - name: Checkout SHA-256 repository
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           git init --object-format=sha256
-          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
-          REF="${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}"
+          git remote add origin "https://github.com/\${GITHUB_REPOSITORY}.git"
+          REF="\${GITHUB_HEAD_REF:-\${GITHUB_REF#refs/heads/}}"
           AUTH_HEADER="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git -c http.extraheader="AUTHORIZATION: basic ${AUTH_HEADER}" fetch --no-tags --depth=1 origin "refs/heads/${REF}"
+          git -c http.extraheader="AUTHORIZATION: basic \${AUTH_HEADER}" fetch --no-tags --depth=1 origin "refs/heads/\${REF}"
           git checkout --detach FETCH_HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: npm test
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Apply schema and verify real PostgreSQL RLS behavior
+        run: psql "$DATABASE_URL" --set ON_ERROR_STOP=1 --file tests/community-postgres-integration.sql
       - run: npm run lint
       - run: npm run build
