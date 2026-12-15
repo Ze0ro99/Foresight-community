@@ -20,4 +20,6 @@ npm run lint
 npm run build
 ```
 
+A Phase 1 moderated discussion schema is proposed in `supabase/migrations/20261215190000_community_core.sql`. It is not applied to any Supabase project and does not activate public chat; its RLS contract tests and rollout gates are documented in `docs/COMMUNITY_CORE_SCHEMA.md`.
+
 The isolated repository is a foundation, not a claim that all listed services are active. Any live user content, translation billing, team revenue share, rewards or agent hosting needs a reviewed data model, RLS, consent, security and operational acceptance tests.
