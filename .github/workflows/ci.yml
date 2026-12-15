@@ -15,7 +15,8 @@ jobs:
         env:
           POSTGRES_DB: community_test
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
+          # Ephemeral per-run fixture value; not a service credential.
+          POSTGRES_PASSWORD: "${{ github.run_id }}-${{ github.run_attempt }}-ci-only"
         ports:
           - 5432:5432
         options: >-
@@ -24,7 +25,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/community_test
+      DATABASE_URL: "postgresql://postgres:${{ github.run_id }}-${{ github.run_attempt }}-ci-only@localhost:5432/community_test"
     steps:
       - name: Checkout SHA-256 repository
         shell: bash
