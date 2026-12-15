@@ -138,16 +138,22 @@ stable
 security definer
 set search_path = pg_catalog, public, auth
 as $function$
-  select public.community_is_moderator()
-    or exists (
-      select 1
-      from public.community_rooms as r
-      join public.community_room_members as m on m.room_id = r.id
-      where r.id = _room_id
-        and r.status = 'open'
-        and m.user_id = auth.uid()
-        and m.status = 'active'
-    );
+  select exists (
+    select 1
+    from public.community_rooms as r
+    where r.id = _room_id
+      and r.status = 'open'
+      and (
+        public.community_is_moderator()
+        or exists (
+          select 1
+          from public.community_room_members as m
+          where m.room_id = r.id
+            and m.user_id = auth.uid()
+            and m.status = 'active'
+        )
+      )
+  );
 $function$;
 
 create or replace function public.community_moderate_message(
@@ -215,11 +221,14 @@ revoke all on table
 from anon, authenticated;
 
 grant select on public.community_rooms to authenticated;
-grant insert, update on public.community_rooms to authenticated;
+grant insert on public.community_rooms to authenticated;
+grant update (title, description, visibility, status)
+  on public.community_rooms to authenticated;
 
 grant select, insert, delete on public.community_room_members to authenticated;
 grant select, insert on public.community_messages to authenticated;
-grant select, insert, update on public.community_reports to authenticated;
+grant select, insert on public.community_reports to authenticated;
+grant update (status) on public.community_reports to authenticated;
 grant select on public.community_moderation_events to authenticated;
 
 revoke all on function public.community_is_moderator() from public, anon;
