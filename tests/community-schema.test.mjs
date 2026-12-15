@@ -91,6 +91,19 @@ test("room membership roster is private by default", () => {
   assert.ok(!migration.includes("or public.community_is_room_member(room_id)"));
 });
 
+
+test("banned members lose visibility even in public rooms", () => {
+  assert.ok(migration.includes("blocked.status = 'banned'"));
+  assert.ok(migration.includes("public.community_can_read_room(id)"));
+});
+
+test("only moderators can mute, ban or change a member role", () => {
+  assert.ok(migration.includes("grant update (role, status)"));
+  assert.ok(migration.includes("create policy community_members_moderator_update"));
+  assert.ok(migration.includes("using (public.community_is_moderator())"));
+  assert.ok(migration.includes("with check (public.community_is_moderator())"));
+});
+
 test("the database migration does not enable payments, payouts, wallet or voice features", () => {
   const disabledFeatures = ["service_role", "wallet", "stellar", "payout", "voice", "payment"];
   for (const feature of disabledFeatures) {
