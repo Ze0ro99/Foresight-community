@@ -28,13 +28,18 @@ test("every community table enables row-level security", () => {
 test("anonymous access is revoked and authenticated access is explicitly granted", () => {
   assert.match(migration, /revoke all on table[\\s\\S]*?from anon, authenticated/i);
   assert.match(migration, /grant select on public\\.community_rooms to authenticated/i);
+  assert.match(migration, /grant insert \\(slug, title, description, visibility, status, created_by\\)/i);
   assert.doesNotMatch(migration, /grant [^;]+ to anon/i);
 });
 
 test("message originals are append-only for client roles", () => {
   assert.match(
     migration,
-    /grant select, insert on public\\.community_messages to authenticated/i
+    /grant insert \\(room_id, author_id, original_body, original_locale, translation_consent\\)/i
+  );
+  assert.match(
+    migration,
+    /grant insert \\(message_id, reporter_id, reason, details\\)/i
   );
   assert.doesNotMatch(migration, /grant [^;]*update[^;]*community_messages/i);
   assert.doesNotMatch(migration, /grant [^;]*delete[^;]*community_messages/i);
