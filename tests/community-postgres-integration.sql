@@ -7,6 +7,24 @@ create role authenticated nologin;
 create schema auth;
 create table auth.users (id uuid primary key);
 
+-- Minimal Realtime fixture for the disposable CI database. Production Supabase
+-- owns this schema and table; the migration only adds scoped RLS policies.
+create schema realtime;
+create table realtime.messages (
+  id uuid primary key default gen_random_uuid(),
+  topic text not null,
+  extension text not null,
+  payload jsonb
+);
+alter table realtime.messages enable row level security;
+create function realtime.topic()
+returns text
+language sql
+stable
+as $function$
+  select nullif(current_setting('realtime.topic', true), '');
+$function$;
+
 create function auth.uid()
 returns uuid
 language sql
@@ -26,8 +44,9 @@ as $function$
   );
 $function$;
 
-grant usage on schema auth to anon, authenticated;
-grant execute on function auth.uid(), auth.jwt() to anon, authenticated;
+grant usage on schema auth, realtime to anon, authenticated;
+grant execute on function auth.uid(), auth.jwt(), realtime.topic() to anon, authenticated;
+grant select, insert on realtime.messages to authenticated;
 
 insert into auth.users (id) values
   ('00000000-0000-4000-8000-000000000001'), -- trusted moderator
@@ -38,6 +57,7 @@ insert into auth.users (id) values
 
 \ir ../supabase/migrations/20261215190000_community_core.sql
 \ir ../supabase/migrations/20261217160000_community_rls_hardening.sql
+\ir ../supabase/migrations/20261217170000_community_realtime_replay_rls.sql
 
 begin;
 set local role authenticated;
@@ -102,6 +122,134 @@ end;
 $test$;
 
 -- Restore a normal member token.
+select set_config('request.jwt.claims', '{"app_metadata":{}}', true);
+
+-- Realtime Broadcast/Replay is allowed only on the active public-room topic.
+select set_config(
+  'realtime.topic',
+  'community:room:' || current_setting('community.test_public_room_id'),
+  true
+);
+
+insert into realtime.messages (topic, extension, payload)
+values (
+  current_setting('realtime.topic'),
+  'broadcast',
+  '{"event":"community-test","body":"ephemeral broadcast"}'::jsonb
+);
+
+insert into realtime.messages (topic, extension, payload)
+values (
+  current_setting('realtime.topic'),
+  'persistence',
+  '{"event":"community-test","body":"persisted replay"}'::jsonb
+);
+
+do $test$
+begin
+  if (select count(*) from realtime.messages
+      where topic = current_setting('realtime.topic')
+        and extension in ('broadcast', 'persistence')) <> 2 then
+    raise exception 'active member could not broadcast and persist on their room topic';
+  end if;
+end;
+$test$;
+
+-- A non-member cannot read or persist on a private-room topic.
+select set_config(
+  'realtime.topic',
+  'community:room:' || current_setting('community.test_private_room_id'),
+  true
+);
+
+do $test$
+begin
+  if (select count(*) from realtime.messages
+      where topic = current_setting('realtime.topic')) <> 0 then
+    raise exception 'non-member could read private-room Realtime messages';
+  end if;
+
+  begin
+    insert into realtime.messages (topic, extension, payload)
+    values (
+      current_setting('realtime.topic'),
+      'persistence',
+      '{"event":"forbidden"}'::jsonb
+    );
+    raise exception 'non-member unexpectedly persisted a private-room message';
+  exception
+    when insufficient_privilege then null;
+  end;
+end;
+$test$;
+
+-- A muted member may read but may not broadcast or persist.
+select set_config(
+  'request.jwt.claim.sub',
+  '00000000-0000-4000-8000-000000000004',
+  true
+);
+select set_config(
+  'realtime.topic',
+  'community:room:' || current_setting('community.test_public_room_id'),
+  true
+);
+
+do $test$
+begin
+  if (select count(*) from realtime.messages
+      where topic = current_setting('realtime.topic')) <> 2 then
+    raise exception 'muted member lost Realtime read access';
+  end if;
+
+  begin
+    insert into realtime.messages (topic, extension, payload)
+    values (
+      current_setting('realtime.topic'),
+      'broadcast',
+      '{"event":"forbidden"}'::jsonb
+    );
+    raise exception 'muted member unexpectedly broadcast a message';
+  exception
+    when insufficient_privilege then null;
+  end;
+end;
+$test$;
+
+-- A banned member cannot read, broadcast or persist, even in a public room.
+select set_config(
+  'request.jwt.claim.sub',
+  '00000000-0000-4000-8000-000000000005',
+  true
+);
+
+do $test$
+begin
+  if (select count(*) from realtime.messages
+      where topic = current_setting('realtime.topic')) <> 0 then
+    raise exception 'banned member received Realtime messages';
+  end if;
+
+  begin
+    insert into realtime.messages (topic, extension, payload)
+    values (
+      current_setting('realtime.topic'),
+      'persistence',
+      '{"event":"forbidden"}'::jsonb
+    );
+    raise exception 'banned member unexpectedly persisted a message';
+  exception
+    when insufficient_privilege then null;
+  end;
+end;
+$test$;
+
+-- Restore the normal member identity for the remaining Community tests.
+select set_config(
+  'request.jwt.claim.sub',
+  '00000000-0000-4000-8000-000000000002',
+  true
+);
 select set_config('request.jwt.claims', '{"app_metadata":{}}', true);
 
 do $test$
