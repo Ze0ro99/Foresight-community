@@ -73,8 +73,9 @@ test("reports are private, deduplicated per message, and moderator-updated only"
   assert.ok(migration.includes("grant update (status) on public.community_reports to authenticated"));
 });
 
-test("moderation actions are audited and constrained to the supported action set", () => {
+test("moderation actions are audited, allowlisted and reject NULL", () => {
   assert.ok(migration.includes("action in ('hide', 'restore', 'remove')"));
+  assert.ok(migration.includes("if _action is null or _action not in ('hide', 'restore', 'remove') then"));
   assert.ok(migration.includes("insert into public.community_moderation_events"));
   assert.ok(migration.includes("actor_id, action, reason"));
 });
