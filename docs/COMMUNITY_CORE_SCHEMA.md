@@ -44,4 +44,4 @@ Before any live rollout:
 4. Add concurrency tests for simultaneous reports/moderation, and verify retention, appeals, abuse escalation and deletion policy with the privacy/moderation owner.
 5. Keep public community entry disabled until Pi Browser acceptance tests and operational moderation coverage pass.
 
-No production Supabase project, Mainnet setting, payment setting, Worker, Vercel deployment or user record is changed by this migration PR.
+The migration rollout in December 2026 touched only the existing shared Development project. No Mainnet/Production Supabase project, Pi payment setting, wallet, Worker, or user record was changed. The Community schema tables remain empty.
