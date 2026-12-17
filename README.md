@@ -17,6 +17,8 @@ The Phase 1 schema in `supabase/migrations/20261215190000_community_core.sql` de
 
 Both migrations have been applied to the **shared Foresight development project** (`foresight-paths-dev`) for schema and advisor validation only. This is not a dedicated Community database: it is shared with other existing development features. The migrations have **not** been applied to Mainnet or any Community Production database. The five Community tables contain no live user, room, message or report rows.
 
+The follow-up Realtime migration `20261217170000_community_realtime_replay_rls.sql` scopes Broadcast read access and Broadcast/Replay persistence writes to authenticated, authorized `community:room:<uuid>` topics. It does not enable anonymous access or change the project's global Realtime setting.
+
 CI runs schema contract tests and a PostgreSQL 16 integration suite using a minimal Supabase Auth compatibility shim. Those tests validate PostgreSQL policy behavior; they do **not** prove that the Pi identity bridge or Supabase Auth integration is deployed. After the RLS hardening migration, Supabase security, performance and health advisor checks returned no warning findings in the shared development project.
 
 ## Not live yet
@@ -26,7 +28,7 @@ CI runs schema contract tests and a PostgreSQL 16 integration suite using a mini
 - Notifications, original-preserving translation, team collaboration, voice rooms, reputation, badges and rewards.
 - Translation billing, Pi payments, wallet signing, payouts, PFO/PFOs settlement or paid agent hosting.
 
-The preview's message composer and report actions remain disabled. Do not treat the sample UI as a live chat service.
+The preview's message composer and report actions remain disabled. The Realtime database policies are validated groundwork only; no live client or Pi-to-Supabase identity bridge is connected yet. Do not treat the sample UI as a live chat service.
 
 ## Network and payment boundaries
 
