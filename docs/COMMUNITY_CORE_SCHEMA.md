@@ -7,7 +7,7 @@
 This migration provides the first authenticated, moderated discussion layer for the independent Foresight Community portal:
 
 - Public and private rooms with open, locked and archived states.
-- Room memberships with member, moderator and owner roles, plus invited, active, muted and banned states.
+- Room memberships with member, moderator and owner roles, plus invited, active, muted and banned states. Trusted moderators can apply or revoke mute/ban status; banned members lose access to the room even when it is public.
 - Append-only original messages. The original body and language remain the canonical record.
 - Explicit, per-message translation consent. Translation records and translation workers are intentionally not part of this phase.
 - User reports with private reporter details and moderator-only queue access.
@@ -34,14 +34,14 @@ Public anonymous posting, DMs, teams, leaderboards, reputation rewards, voice ro
 
 ## Validation and rollout
 
-The repository CI runs Node contract tests, TypeScript checks and a Next.js production build. The contract tests inspect the migration's security invariants; they are not a substitute for applying the migration to a disposable Supabase development branch and running real PostgreSQL/RLS integration tests.
+The repository CI runs Node contract tests, a disposable PostgreSQL 16 instance with real RLS behavior tests, TypeScript checks and a Next.js production build. The SQL integration test creates only a minimal `auth.uid()` / `auth.jwt()` compatibility shim to verify PostgreSQL grants and policies. It is not a full Supabase Auth or Pi identity integration test.
 
 Before any live rollout:
 
 1. Confirm the portal's actual Supabase Auth identity mapping and trusted moderator-claim issuer.
 2. Apply the migration to a dedicated Community development project/branch only.
-3. Add integration tests for anon, authenticated, member, muted, banned and moderator JWTs, including private-room boundaries and concurrent moderation.
-4. Verify retention, appeals, abuse escalation and deletion policy with the privacy/moderation owner.
-5. Keep public community entry disabled until the end-to-end Pi Browser acceptance test and operational moderation coverage pass.
+3. Repeat the tests with real Supabase Auth JWTs and confirm the trusted server-side Pi identity bridge provisions only approved `app_metadata` moderator claims.
+4. Add concurrency tests for simultaneous reports/moderation, and verify retention, appeals, abuse escalation and deletion policy with the privacy/moderation owner.
+5. Keep public community entry disabled until Pi Browser acceptance tests and operational moderation coverage pass.
 
 No production Supabase project, Mainnet setting, payment setting, Worker, Vercel deployment or user record is changed by this migration PR.
