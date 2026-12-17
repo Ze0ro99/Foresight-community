@@ -37,6 +37,7 @@ insert into auth.users (id) values
   ('00000000-0000-4000-8000-000000000005'); -- banned member
 
 \ir ../supabase/migrations/20261215190000_community_core.sql
+\ir ../supabase/migrations/20261217160000_community_rls_hardening.sql
 
 begin;
 set local role authenticated;

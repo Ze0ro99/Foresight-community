@@ -111,3 +111,46 @@ test("the database migration does not enable payments, payouts, wallet or voice 
     assert.ok(!migration.toLowerCase().includes(feature), feature + " must remain outside this migration");
   }
 });
+
+const hardening = await readFile(
+  new URL("../supabase/migrations/20261217160000_community_rls_hardening.sql", import.meta.url),
+  "utf8"
+);
+
+test("privileged row-access helpers stay outside the exposed public API schema", () => {
+  for (const name of [
+    "community_is_moderator",
+    "community_is_room_member",
+    "community_can_read_room",
+    "community_can_post",
+    "community_moderate_message_core"
+  ]) {
+    assert.ok(hardening.includes("create or replace function private." + name));
+  }
+  assert.ok(!hardening.includes("create or replace function public.community_can_post("));
+  assert.ok(!hardening.includes("create or replace function public.community_can_read_room("));
+  assert.ok(!hardening.includes("create or replace function public.community_is_room_member("));
+  assert.ok(hardening.includes("create or replace function public.community_moderate_message("));
+  assert.ok(hardening.includes("security invoker"));
+});
+
+test("SECURITY DEFINER helpers are private and pin an empty search path", () => {
+  const occurrences = hardening.split("security definer").length - 1;
+  assert.equal(occurrences, 5);
+  assert.equal(hardening.split("set search_path = ''").length - 1, 7);
+  assert.ok(hardening.includes("grant usage on schema private to authenticated"));
+  assert.ok(hardening.includes("grant execute on function private.community_moderate_message_core(uuid, text, text) to authenticated"));
+});
+
+test("community member INSERT uses one permissive policy for self-join or moderator invite", () => {
+  assert.ok(hardening.includes("create policy community_members_insert"));
+  assert.ok(!hardening.includes("create policy community_members_join_public_room"));
+  assert.ok(!hardening.includes("create policy community_members_moderator_invite"));
+  assert.ok(hardening.includes("or (select private.community_is_moderator())"));
+});
+
+test("auth identity helpers are evaluated through statement subqueries in RLS expressions", () => {
+  assert.ok(hardening.includes("user_id = (select auth.uid())"));
+  assert.ok(hardening.includes("author_id = (select auth.uid())"));
+  assert.ok(hardening.includes("reporter_id = (select auth.uid())"));
+});
