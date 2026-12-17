@@ -9,6 +9,23 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: community_test
+          POSTGRES_USER: postgres
+          # Ephemeral per-run fixture value; not a service credential.
+          POSTGRES_PASSWORD: "${{ github.run_id }}-${{ github.run_attempt }}-ci-only"
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d community_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: "postgresql://postgres:${{ github.run_id }}-${{ github.run_attempt }}-ci-only@localhost:5432/community_test"
     steps:
       - name: Checkout SHA-256 repository
         shell: bash
@@ -27,5 +44,11 @@ jobs:
           node-version: 22
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: npm test
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Apply schema and verify real PostgreSQL RLS behavior
+        run: psql "$DATABASE_URL" --set ON_ERROR_STOP=1 --file tests/community-postgres-integration.sql
       - run: npm run lint
       - run: npm run build
