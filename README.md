@@ -13,11 +13,11 @@ All room counts, names, timestamps and message bodies shown in the workspace are
 
 ## Database and security foundation
 
-The Phase 1 schema in `supabase/migrations/20261215190000_community_core.sql` defines rooms, memberships, append-only original messages, private reports and audited moderation actions. Row-level security is enabled and privileges are explicitly scoped to authenticated users.
+The Phase 1 schema in `supabase/migrations/20261215190000_community_core.sql` defines rooms, memberships, append-only original messages, private reports and audited moderation actions. The follow-up `20261217160000_community_rls_hardening.sql` moves privileged helpers to the non-exposed `private` schema, exposes only narrow `SECURITY INVOKER` wrappers and optimizes row-level policies. All five tables have RLS enabled.
 
-CI runs schema contract tests and a PostgreSQL 16 integration suite using a minimal Supabase Auth compatibility shim. Those tests validate PostgreSQL policy behavior; they do **not** prove that the Pi identity bridge or Supabase Auth integration is deployed.
+Both migrations have been applied to the **shared Foresight development project** (`foresight-paths-dev`) for schema and advisor validation only. This is not a dedicated Community database: it is shared with other existing development features. The migrations have **not** been applied to Mainnet or any Community Production database. The five Community tables contain no live user, room, message or report rows.
 
-The migration has not been applied to a Supabase project. It remains staged until a dedicated Community development database is available without adding ongoing cost.
+CI runs schema contract tests and a PostgreSQL 16 integration suite using a minimal Supabase Auth compatibility shim. Those tests validate PostgreSQL policy behavior; they do **not** prove that the Pi identity bridge or Supabase Auth integration is deployed. After the RLS hardening migration, Supabase security, performance and health advisor checks returned no warning findings in the shared development project.
 
 ## Not live yet
 
@@ -41,4 +41,4 @@ npm run lint
 npm run build
 ```
 
-Before live launch, require a server-verified Pi access token, a trusted Pi-to-Supabase identity bridge, real Supabase JWT/RLS tests, privacy/retention/appeal rules, trained moderators and Pi Browser acceptance tests.
+Before live launch, require a server-verified Pi access token, a trusted Pi-to-Supabase identity bridge, real Supabase JWT/RLS tests, a dedicated production data boundary, privacy/retention/appeal rules, trained moderators and Pi Browser acceptance tests.
