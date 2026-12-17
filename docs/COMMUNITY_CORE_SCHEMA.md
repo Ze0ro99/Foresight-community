@@ -24,7 +24,7 @@ The portal does not create a second Pi identity or duplicate the platform's cano
 - Regular client roles cannot update or delete original messages.
 - A report is readable only by its reporter and trusted moderators; a user can report the same message once.
 - Moderator authority comes only from the trusted app_metadata.community_role JWT claim. A user-editable profile field or user_metadata value must never grant moderation authority.
-- Message moderation runs through a narrowly scoped security-definer function and records the actor, action and reason.
+- Message moderation runs through a narrowly scoped security-definer function and records the actor, action and reason. NULL and unrecognized actions are rejected before any message mutation.
 
 The JWT claim is a trust boundary: the platform's trusted server-side identity service must provision and revoke moderator claims. Do not expose a client-side role editor.
 
