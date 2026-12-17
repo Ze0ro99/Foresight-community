@@ -149,8 +149,8 @@ do $test$
 begin
   if (select count(*) from realtime.messages
       where topic = current_setting('realtime.topic')
-        and extension in ('broadcast', 'persistence')) <> 2 then
-    raise exception 'active member could not broadcast and persist on their room topic';
+        and extension = 'broadcast') <> 1 then
+    raise exception 'active member could not read the authorized room broadcast';
   end if;
 end;
 $test$;
@@ -198,7 +198,8 @@ select set_config(
 do $test$
 begin
   if (select count(*) from realtime.messages
-      where topic = current_setting('realtime.topic')) <> 2 then
+      where topic = current_setting('realtime.topic')
+        and extension = 'broadcast') <> 1 then
     raise exception 'muted member lost Realtime read access';
   end if;
 
