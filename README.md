@@ -26,7 +26,7 @@ The migration has not been applied to a Supabase project. It remains staged unti
 - Notifications, original-preserving translation, team collaboration, voice rooms, reputation, badges and rewards.
 - Translation billing, Pi payments, wallet signing, payouts, PFO/PFOs settlement or paid agent hosting.
 
-The preview's message composer and report actions remain disabled. Do not treat the sample UI as a live chat service.
+The preview's message composer and report actions remain disabled. The Realtime policies are staged and validated in the shared Dev project; no live client or Pi-to-Supabase identity bridge is connected yet. Do not treat the sample UI as a live chat service.
 
 ## Network and payment boundaries
 
