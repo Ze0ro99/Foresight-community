@@ -154,3 +154,30 @@ test("auth identity helpers are evaluated through statement subqueries in RLS ex
   assert.ok(hardening.includes("author_id = (select auth.uid())"));
   assert.ok(hardening.includes("reporter_id = (select auth.uid())"));
 });
+
+const realtimeMigration = await readFile(
+  new URL("../supabase/migrations/20261217170000_community_realtime_replay_rls.sql", import.meta.url),
+  "utf8"
+);
+
+test("Realtime access is scoped to strict community room topic IDs", () => {
+  assert.match(realtimeMigration, /community:room:/);
+  assert.match(realtimeMigration, /create policy community_realtime_read_broadcast/);
+  assert.match(realtimeMigration, /create policy community_realtime_insert_broadcast_and_persistence/);
+  assert.match(realtimeMigration, /private\.community_can_read_room/);
+  assert.match(realtimeMigration, /private\.community_can_post/);
+  assert.match(realtimeMigration, /topic = \(select realtime\.topic\(\)\)/);
+});
+
+test("Realtime Replay stores only broadcast/persistence for authorized active members", () => {
+  assert.match(realtimeMigration, /extension = 'broadcast'/);
+  assert.match(realtimeMigration, /extension in \('broadcast', 'persistence'\)/);
+  assert.match(realtimeMigration, /private\.community_realtime_room_id/);
+  assert.doesNotMatch(realtimeMigration, /alter table realtime\.messages/i);
+  assert.doesNotMatch(realtimeMigration, /create policy .* to anon/i);
+});
+
+test("Realtime room-topic parser fails closed for unrelated topics", () => {
+  assert.match(realtimeMigration, /else null::uuid/);
+  assert.match(realtimeMigration, /\^community:room:/);
+});
