@@ -45,3 +45,17 @@ Before any live rollout:
 5. Keep public community entry disabled until Pi Browser acceptance tests and operational moderation coverage pass.
 
 No production Supabase project, Mainnet setting, payment setting, Worker, Vercel deployment or user record is changed by this migration PR.
+
+
+## Realtime Broadcast and Replay boundary
+
+The follow-up migration `20261217170000_community_realtime_replay_rls.sql` adds two narrowly scoped policies to Supabase's existing `realtime.messages` table in the Development project:
+
+- Read/join is authorized only for a `community:room:<uuid>` topic whose room passes `private.community_can_read_room`.
+- Broadcast and persistence writes are authorized only for a room where `private.community_can_post` is true. Muted and banned users therefore cannot send or store messages.
+- The topic parser accepts a strict UUID form and returns NULL for unrelated topics, leaving all other Realtime topics untouched.
+- The migration does not alter or recreate `realtime.messages`, enable anonymous access or change the project's global Realtime public-channel setting.
+
+The intended client uses private channels only. After the Pi-to-Supabase identity bridge exists, message broadcasts can opt in to Replay with an application-selected TTL (initially 24 hours) and `ack: true`. Typing indicators and presence are not persisted. This database policy layer is not itself a live chat implementation; no Community client currently sends Realtime messages.
+
+The disposable PostgreSQL integration test provides a minimal `realtime.messages` and `realtime.topic()` fixture to verify the same RLS policy decisions for active members, muted members, banned members and private-room non-members.
