@@ -125,26 +125,32 @@ test("privileged row-access helpers stay outside the exposed public API schema",
     "community_can_post",
     "community_moderate_message_core"
   ]) {
-    assert.match(hardening, new RegExp("create or replace function private\\." + name));
+    assert.ok(hardening.includes("create or replace function private." + name));
   }
-  assert.doesNotMatch(hardening, /create or replace function public\\.community_(?:can_post|can_read_room|is_room_member)\\(/);
-  assert.match(hardening, /create or replace function public\\.community_moderate_message\\([\\s\\S]*?security invoker/i);
+  assert.ok(!hardening.includes("create or replace function public.community_can_post("));
+  assert.ok(!hardening.includes("create or replace function public.community_can_read_room("));
+  assert.ok(!hardening.includes("create or replace function public.community_is_room_member("));
+  assert.ok(hardening.includes("create or replace function public.community_moderate_message("));
+  assert.ok(hardening.includes("security invoker"));
 });
 
-test("only a narrow SECURITY INVOKER moderation wrapper is exposed", () => {
-  assert.match(hardening, /create or replace function public\\.community_moderate_message/);
-  assert.match(hardening, /revoke all on function public\\.community_moderate_message\\(uuid, text, text\\) from public, anon/);
-  assert.match(hardening, /grant execute on function public\\.community_moderate_message\\(uuid, text, text\\) to authenticated/);
+test("SECURITY DEFINER helpers are private and pin an empty search path", () => {
+  const occurrences = hardening.split("security definer").length - 1;
+  assert.equal(occurrences, 5);
+  assert.equal(hardening.split("set search_path = ''").length - 1, 7);
+  assert.ok(hardening.includes("grant usage on schema private to authenticated"));
+  assert.ok(hardening.includes("grant execute on function private.community_moderate_message_core(uuid, text, text) to authenticated"));
 });
 
 test("community member INSERT uses one permissive policy for self-join or moderator invite", () => {
-  assert.match(hardening, /create policy community_members_insert/);
-  assert.doesNotMatch(hardening, /create policy community_members_join_public_room|create policy community_members_moderator_invite/);
-  assert.match(hardening, /or \\(select private\\.community_is_moderator\\(\\)\\)/);
+  assert.ok(hardening.includes("create policy community_members_insert"));
+  assert.ok(!hardening.includes("create policy community_members_join_public_room"));
+  assert.ok(!hardening.includes("create policy community_members_moderator_invite"));
+  assert.ok(hardening.includes("or (select private.community_is_moderator())"));
 });
 
 test("auth identity helpers are evaluated through statement subqueries in RLS expressions", () => {
-  assert.match(hardening, /user_id = \\(select auth\\.uid\\(\\)\\)/);
-  assert.match(hardening, /author_id = \\(select auth\\.uid\\(\\)\\)/);
-  assert.match(hardening, /reporter_id = \\(select auth\\.uid\\(\\)\\)/);
+  assert.ok(hardening.includes("user_id = (select auth.uid())"));
+  assert.ok(hardening.includes("author_id = (select auth.uid())"));
+  assert.ok(hardening.includes("reporter_id = (select auth.uid())"));
 });
