@@ -1,6 +1,6 @@
 # Community Core Schema — Phase 1
 
-**Status:** proposed migration on a feature branch; not applied to any Supabase project.
+**Status:** migration and RLS hardening are committed on `main` and applied to the shared Foresight development project only. They are not applied to Mainnet or Community Production.
 
 ## Scope
 
@@ -26,7 +26,7 @@ The portal does not create a second Pi identity or duplicate the platform's cano
 - Moderator authority comes only from the trusted app_metadata.community_role JWT claim. A user-editable profile field or user_metadata value must never grant moderation authority.
 - Message moderation runs through a narrowly scoped security-definer function and records the actor, action and reason. NULL and unrecognized actions are rejected before any message mutation.
 
-The JWT claim is a trust boundary: the platform's trusted server-side identity service must provision and revoke moderator claims. Do not expose a client-side role editor.
+The JWT claim is a trust boundary: the platform's trusted server-side identity service must provision and revoke moderator claims. Do not expose a client-side role editor. The `SECURITY DEFINER` predicate functions live in the non-exposed `private` schema; only narrowly scoped `SECURITY INVOKER` wrappers are exposed.
 
 ## Not enabled by this migration
 
@@ -38,7 +38,7 @@ The repository CI runs Node contract tests, a disposable PostgreSQL 16 instance 
 
 Before any live rollout:
 
-1. Confirm the portal's actual Supabase Auth identity mapping and trusted moderator-claim issuer.
+1. Complete the server-verified Pi identity-to-Supabase Auth mapping and trusted moderator-claim issuer.
 2. Apply the migration to a dedicated Community development project/branch only.
 3. Repeat the tests with real Supabase Auth JWTs and confirm the trusted server-side Pi identity bridge provisions only approved `app_metadata` moderator claims.
 4. Add concurrency tests for simultaneous reports/moderation, and verify retention, appeals, abuse escalation and deletion policy with the privacy/moderation owner.
