@@ -267,6 +267,40 @@ select public.community_moderate_message(
   'CI moderation audit test'
 );
 
+-- A NULL action must be rejected rather than falling through to "remove".
+do $test$
+declare
+  v_message uuid := current_setting('community.test_message_id')::uuid;
+begin
+  begin
+    perform public.community_moderate_message(
+      v_message,
+      null,
+      'NULL action must be rejected'
+    );
+    raise exception 'NULL moderation action unexpectedly succeeded';
+  exception
+    when invalid_parameter_value then null;
+  end;
+
+  if (
+    select moderation_status
+    from public.community_messages
+    where id = v_message
+  ) <> 'hidden' then
+    raise exception 'NULL moderation action changed the hidden message state';
+  end if;
+
+  if exists (
+    select 1
+    from public.community_moderation_events
+    where message_id = v_message and action = 'remove'
+  ) then
+    raise exception 'NULL moderation action was incorrectly recorded as remove';
+  end if;
+end;
+$test$;
+
 do $test$
 declare
   v_message uuid := current_setting('community.test_message_id')::uuid;
