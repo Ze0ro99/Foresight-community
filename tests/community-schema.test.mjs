@@ -1,0 +1,99 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const migration = await readFile(
+  new URL("../supabase/migrations/20261215190000_community_core.sql", import.meta.url),
+  "utf8"
+);
+
+const tables = [
+  "community_rooms",
+  "community_room_members",
+  "community_messages",
+  "community_reports",
+  "community_moderation_events"
+];
+
+test("every community table enables row-level security", () => {
+  for (const table of tables) {
+    assert.ok(
+      migration.includes("alter table public." + table + " enable row level security"),
+      table + " must have RLS enabled"
+    );
+  }
+});
+
+test("anonymous access is revoked and authenticated access is explicitly granted", () => {
+  assert.ok(migration.includes("revoke all on table"));
+  assert.ok(migration.includes("from anon, authenticated"));
+  assert.ok(migration.includes("grant select on public.community_rooms to authenticated"));
+  assert.ok(migration.includes("grant insert (slug, title, description, visibility, status, created_by)"));
+  assert.ok(!migration.toLowerCase().includes("grant all"));
+  assert.ok(!migration.toLowerCase().includes(" to anon"));
+});
+
+test("message originals are append-only for client roles", () => {
+  assert.ok(migration.includes(
+    "grant insert (room_id, author_id, original_body, original_locale, translation_consent)"
+  ));
+  assert.ok(migration.includes("grant select on public.community_messages to authenticated"));
+  assert.ok(!migration.includes("grant update on public.community_messages"));
+  assert.ok(!migration.includes("grant delete on public.community_messages"));
+  assert.ok(migration.includes("original_body text not null"));
+  assert.ok(migration.includes("translation_consent boolean not null default false"));
+});
+
+test("only trusted app metadata grants moderator authority", () => {
+  assert.ok(migration.includes("auth.jwt() -> 'app_metadata' ->> 'community_role'"));
+  assert.ok(!migration.includes("user_metadata"));
+  assert.ok(migration.includes(
+    "revoke all on function public.community_moderate_message(uuid, text, text) from public, anon"
+  ));
+  assert.ok(migration.includes(
+    "grant execute on function public.community_moderate_message(uuid, text, text) to authenticated"
+  ));
+});
+
+test("self-join is restricted to active public rooms and member role", () => {
+  assert.ok(migration.includes("create policy community_members_join_public_room"));
+  assert.ok(migration.includes("user_id = auth.uid()"));
+  assert.ok(migration.includes("role = 'member'"));
+  assert.ok(migration.includes("status = 'active'"));
+  assert.ok(migration.includes("r.visibility = 'public'"));
+  assert.ok(migration.includes("r.status = 'open'"));
+});
+
+test("reports are private, deduplicated per message, and moderator-updated only", () => {
+  assert.ok(migration.includes("unique (message_id, reporter_id)"));
+  assert.ok(migration.includes(
+    "using (reporter_id = auth.uid() or public.community_is_moderator())"
+  ));
+  assert.ok(migration.includes("grant insert (message_id, reporter_id, reason, details)"));
+  assert.ok(migration.includes("grant update (status) on public.community_reports to authenticated"));
+});
+
+test("moderation actions are audited and constrained to the supported action set", () => {
+  assert.ok(migration.includes("action in ('hide', 'restore', 'remove')"));
+  assert.ok(migration.includes("insert into public.community_moderation_events"));
+  assert.ok(migration.includes("actor_id, action, reason"));
+});
+
+
+test("security-definer functions pin an empty search path", () => {
+  const occurrences = migration.split("set search_path = ''").length - 1;
+  assert.equal(occurrences, 5, "all five privileged functions must pin search_path");
+});
+
+test("room membership roster is private by default", () => {
+  assert.ok(migration.includes("create policy community_members_read"));
+  assert.ok(migration.includes("user_id = auth.uid()"));
+  assert.ok(!migration.includes("or public.community_is_room_member(room_id)"));
+});
+
+test("the database migration does not enable payments, payouts, wallet or voice features", () => {
+  const disabledFeatures = ["service_role", "wallet", "stellar", "payout", "voice", "payment"];
+  for (const feature of disabledFeatures) {
+    assert.ok(!migration.toLowerCase().includes(feature), feature + " must remain outside this migration");
+  }
+});
