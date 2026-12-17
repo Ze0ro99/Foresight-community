@@ -111,3 +111,40 @@ test("the database migration does not enable payments, payouts, wallet or voice 
     assert.ok(!migration.toLowerCase().includes(feature), feature + " must remain outside this migration");
   }
 });
+
+const hardening = await readFile(
+  new URL("../supabase/migrations/20261217160000_community_rls_hardening.sql", import.meta.url),
+  "utf8"
+);
+
+test("privileged row-access helpers stay outside the exposed public API schema", () => {
+  for (const name of [
+    "community_is_moderator",
+    "community_is_room_member",
+    "community_can_read_room",
+    "community_can_post",
+    "community_moderate_message_core"
+  ]) {
+    assert.match(hardening, new RegExp("create or replace function private\\." + name));
+  }
+  assert.doesNotMatch(hardening, /create or replace function public\\.community_(?:can_post|can_read_room|is_room_member)\\(/);
+  assert.match(hardening, /create or replace function public\\.community_moderate_message\\([\\s\\S]*?security invoker/i);
+});
+
+test("only a narrow SECURITY INVOKER moderation wrapper is exposed", () => {
+  assert.match(hardening, /create or replace function public\\.community_moderate_message/);
+  assert.match(hardening, /revoke all on function public\\.community_moderate_message\\(uuid, text, text\\) from public, anon/);
+  assert.match(hardening, /grant execute on function public\\.community_moderate_message\\(uuid, text, text\\) to authenticated/);
+});
+
+test("community member INSERT uses one permissive policy for self-join or moderator invite", () => {
+  assert.match(hardening, /create policy community_members_insert/);
+  assert.doesNotMatch(hardening, /create policy community_members_join_public_room|create policy community_members_moderator_invite/);
+  assert.match(hardening, /or \\(select private\\.community_is_moderator\\(\\)\\)/);
+});
+
+test("auth identity helpers are evaluated through statement subqueries in RLS expressions", () => {
+  assert.match(hardening, /user_id = \\(select auth\\.uid\\(\\)\\)/);
+  assert.match(hardening, /author_id = \\(select auth\\.uid\\(\\)\\)/);
+  assert.match(hardening, /reporter_id = \\(select auth\\.uid\\(\\)\\)/);
+});
