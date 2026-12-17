@@ -124,6 +124,13 @@ as $function$
     from public.community_rooms as r
     where r.id = _room_id
       and r.status <> 'archived'
+      and not exists (
+        select 1
+        from public.community_room_members as blocked
+        where blocked.room_id = r.id
+          and blocked.user_id = auth.uid()
+          and blocked.status = 'banned'
+      )
       and (
         (r.visibility = 'public' and r.status in ('open', 'locked'))
         or public.community_is_room_member(r.id)
@@ -229,6 +236,8 @@ grant update (title, description, visibility, status)
 grant select, delete on public.community_room_members to authenticated;
 grant insert (room_id, user_id, role, status)
   on public.community_room_members to authenticated;
+grant update (role, status)
+  on public.community_room_members to authenticated;
 grant select on public.community_messages to authenticated;
 grant insert (room_id, author_id, original_body, original_locale, translation_consent)
   on public.community_messages to authenticated;
@@ -253,9 +262,8 @@ grant execute on function public.community_moderate_message(uuid, text, text) to
 create policy community_rooms_read
   on public.community_rooms for select to authenticated
   using (
-    (visibility = 'public' and status in ('open', 'locked'))
+    public.community_can_read_room(id)
     or public.community_is_moderator()
-    or public.community_is_room_member(id)
   );
 
 create policy community_rooms_moderator_insert
@@ -290,6 +298,11 @@ create policy community_members_join_public_room
 
 create policy community_members_moderator_invite
   on public.community_room_members for insert to authenticated
+  with check (public.community_is_moderator());
+
+create policy community_members_moderator_update
+  on public.community_room_members for update to authenticated
+  using (public.community_is_moderator())
   with check (public.community_is_moderator());
 
 create policy community_members_leave
