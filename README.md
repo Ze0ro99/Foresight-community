@@ -1,18 +1,39 @@
 # Foresight Community
 
-A community portal foundation for moderated discussions, original-preserving translation and opt-in collaboration teams. Public chat, paid translation, team revenue sharing and rewards remain disabled until privacy, moderation, identity and Pi policy gates pass.
+A separately deployed collaboration portal for Foresight Paths. The current production UI is a bilingual, interactive **preview workspace**; it does not yet provide live community messaging.
 
-## Scope
-- Moderated community spaces and collaboration threads
-- Original-preserving translated message variants
-- Independent translation add-on quote, separate from Premium
-- Team membership and proposed equal-share accounting preview
-- Contribution reputation and badge criteria based on verified events only
+## Available in the preview
 
-## Network isolation
-Separate `PI_MAINNET_API_BASE_URL` and `PI_TESTNET_API_BASE_URL` values are required for the selected Pi network. The app does not fall back to the other network. Never copy user or payment records between networks.
+- Responsive community workspace with room navigation and local search.
+- Arabic and English UI with RTL/LTR direction and matching language semantics.
+- A guidelines view covering privacy, evidence quality, moderation and original-message preservation.
+- Clearly marked sample rooms, sample names and illustrative messages.
+
+All room counts, names, timestamps and message bodies shown in the workspace are demonstration content, not live users or telemetry.
+
+## Database and security foundation
+
+The Phase 1 schema in `supabase/migrations/20261215190000_community_core.sql` defines rooms, memberships, append-only original messages, private reports and audited moderation actions. Row-level security is enabled and privileges are explicitly scoped to authenticated users.
+
+CI runs schema contract tests and a PostgreSQL 16 integration suite using a minimal Supabase Auth compatibility shim. Those tests validate PostgreSQL policy behavior; they do **not** prove that the Pi identity bridge or Supabase Auth integration is deployed.
+
+The migration has not been applied to a Supabase project. It remains staged until a dedicated Community development database is available without adding ongoing cost.
+
+## Not live yet
+
+- Pi sign-in to Supabase Auth identity mapping.
+- Persistent rooms, real messages, room joins/invites and reporting.
+- Notifications, original-preserving translation, team collaboration, voice rooms, reputation, badges and rewards.
+- Translation billing, Pi payments, wallet signing, payouts, PFO/PFOs settlement or paid agent hosting.
+
+The preview's message composer and report actions remain disabled. Do not treat the sample UI as a live chat service.
+
+## Network and payment boundaries
+
+Mainnet and Testnet Pi API origins must remain separate. Never copy user, wallet, payment or entitlement records between networks. The Community portal does not create a second Pi identity or its own wallet/payment ledger.
 
 ## Development
+
 ```bash
 npm install
 npm test
@@ -20,6 +41,4 @@ npm run lint
 npm run build
 ```
 
-A Phase 1 moderated discussion schema is proposed in `supabase/migrations/20261215190000_community_core.sql`. It is not applied to any Supabase project and does not activate public chat. CI checks its schema invariants and runs a PostgreSQL 16 RLS integration suite with a minimal Supabase Auth compatibility shim; real Pi identity and Supabase Auth integration remain release gates. See `docs/COMMUNITY_CORE_SCHEMA.md`.
-
-The isolated repository is a foundation, not a claim that all listed services are active. Any live user content, translation billing, team revenue share, rewards or agent hosting needs a reviewed data model, RLS, consent, security and operational acceptance tests.
+Before live launch, require a server-verified Pi access token, a trusted Pi-to-Supabase identity bridge, real Supabase JWT/RLS tests, privacy/retention/appeal rules, trained moderators and Pi Browser acceptance tests.
