@@ -1,0 +1,317 @@
+\set ON_ERROR_STOP on
+
+-- Disposable PostgreSQL integration fixture for the isolated CI database.
+-- This deliberately supplies only the small auth surface used by the migration.
+create role anon nologin;
+create role authenticated nologin;
+create schema auth;
+create table auth.users (id uuid primary key);
+
+create function auth.uid()
+returns uuid
+language sql
+stable
+as $function$
+  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
+$function$;
+
+create function auth.jwt()
+returns jsonb
+language sql
+stable
+as $function$
+  select coalesce(
+    nullif(current_setting('request.jwt.claims', true), '')::jsonb,
+    '{}'::jsonb
+  );
+$function$;
+
+grant usage on schema auth to anon, authenticated;
+grant execute on function auth.uid(), auth.jwt() to anon, authenticated;
+
+insert into auth.users (id) values
+  ('00000000-0000-4000-8000-000000000001'), -- trusted moderator
+  ('00000000-0000-4000-8000-000000000002'), -- active member
+  ('00000000-0000-4000-8000-000000000003'), -- second reporter
+  ('00000000-0000-4000-8000-000000000004'), -- muted member
+  ('00000000-0000-4000-8000-000000000005'); -- banned member
+
+\ir ../supabase/migrations/20261215190000_community_core.sql
+
+begin;
+set local role authenticated;
+
+-- Only a trusted app_metadata claim may create rooms.
+select set_config(
+  'request.jwt.claim.sub',
+  '00000000-0000-4000-8000-000000000001',
+  true
+);
+select set_config(
+  'request.jwt.claims',
+  '{"app_metadata":{"community_role":"admin"}}',
+  true
+);
+
+insert into public.community_rooms (slug, title, visibility, created_by)
+values ('public-ci-room', 'Public CI Room', 'public', auth.uid())
+returning id as public_room_id
+\gset
+
+insert into public.community_rooms (slug, title, visibility, created_by)
+values ('private-ci-room', 'Private CI Room', 'private', auth.uid())
+returning id as private_room_id
+\gset
+
+insert into public.community_room_members (room_id, user_id, role, status)
+values
+  (:'public_room_id'::uuid, '00000000-0000-4000-8000-000000000002', 'member', 'active'),
+  (:'public_room_id'::uuid, '00000000-0000-4000-8000-000000000004', 'member', 'muted'),
+  (:'public_room_id'::uuid, '00000000-0000-4000-8000-000000000005', 'member', 'banned');
+
+select set_config('community.test_public_room_id', :'public_room_id', true);
+select set_config('community.test_private_room_id', :'private_room_id', true);
+
+-- A user-editable user_metadata claim must not confer moderator authority.
+select set_config(
+  'request.jwt.claim.sub',
+  '00000000-0000-4000-8000-000000000002',
+  true
+);
+select set_config(
+  'request.jwt.claims',
+  '{"app_metadata":{},"user_metadata":{"community_role":"admin"}}',
+  true
+);
+
+do $test$
+begin
+  if public.community_is_moderator() then
+    raise exception 'user_metadata unexpectedly granted moderator authority';
+  end if;
+
+  begin
+    insert into public.community_rooms (slug, title, created_by)
+    values ('forged-admin-room', 'Must not be created', auth.uid());
+    raise exception 'non-moderator unexpectedly created a room';
+  exception
+    when insufficient_privilege then null;
+  end;
+end;
+$test$;
+
+-- Restore a normal member token.
+select set_config('request.jwt.claims', '{"app_metadata":{}}', true);
+
+do $test$
+declare
+  v_public uuid := current_setting('community.test_public_room_id')::uuid;
+  v_private uuid := current_setting('community.test_private_room_id')::uuid;
+begin
+  if (select count(*) from public.community_rooms where id = v_public) <> 1 then
+    raise exception 'active member cannot see public room';
+  end if;
+
+  if (select count(*) from public.community_rooms where id = v_private) <> 0 then
+    raise exception 'non-member can see private room';
+  end if;
+
+  begin
+    insert into public.community_room_members (room_id, user_id, role, status)
+    values (v_private, auth.uid(), 'member', 'active');
+    raise exception 'self-join into a private room unexpectedly succeeded';
+  exception
+    when insufficient_privilege then null;
+  end;
+end;
+$test$;
+
+insert into public.community_messages (room_id, author_id, original_body, original_locale)
+values (
+  current_setting('community.test_public_room_id')::uuid,
+  auth.uid(),
+  'Original message from active member',
+  'en'
+)
+returning id as message_id
+\gset
+
+select set_config('community.test_message_id', :'message_id', true);
+
+-- Original messages cannot be updated by client roles.
+do $test$
+declare
+  v_message uuid := current_setting('community.test_message_id')::uuid;
+begin
+  begin
+    update public.community_messages
+      set original_body = 'tampered'
+      where id = v_message;
+    raise exception 'client unexpectedly updated an original message';
+  exception
+    when insufficient_privilege then null;
+  end;
+end;
+$test$;
+
+-- Another user can report a visible public message, but cannot read another user's report.
+select set_config(
+  'request.jwt.claim.sub',
+  '00000000-0000-4000-8000-000000000003',
+  true
+);
+insert into public.community_room_members (room_id, user_id, role, status)
+values (
+  current_setting('community.test_public_room_id')::uuid,
+  auth.uid(),
+  'member',
+  'active'
+);
+insert into public.community_reports (message_id, reporter_id, reason, details)
+values (
+  current_setting('community.test_message_id')::uuid,
+  auth.uid(),
+  'spam',
+  'CI privacy test'
+);
+
+do $test$
+begin
+  if (select count(*) from public.community_reports) <> 1 then
+    raise exception 'reporter cannot read their own report';
+  end if;
+end;
+$test$;
+
+select set_config(
+  'request.jwt.claim.sub',
+  '00000000-0000-4000-8000-000000000002',
+  true
+);
+do $test$
+begin
+  if (select count(*) from public.community_reports) <> 0 then
+    raise exception 'non-reporter can read a private report';
+  end if;
+end;
+$test$;
+
+-- Muted members retain read access but cannot post.
+select set_config(
+  'request.jwt.claim.sub',
+  '00000000-0000-4000-8000-000000000004',
+  true
+);
+do $test$
+declare
+  v_room uuid := current_setting('community.test_public_room_id')::uuid;
+begin
+  if (select count(*) from public.community_rooms where id = v_room) <> 1 then
+    raise exception 'muted member should retain room read access';
+  end if;
+
+  begin
+    insert into public.community_messages (room_id, author_id, original_body)
+    values (v_room, auth.uid(), 'Muted post must be denied');
+    raise exception 'muted member unexpectedly posted';
+  exception
+    when insufficient_privilege then null;
+  end;
+end;
+$test$;
+
+-- Banned members cannot see a public room or its messages.
+select set_config(
+  'request.jwt.claim.sub',
+  '00000000-0000-4000-8000-000000000005',
+  true
+);
+do $test$
+declare
+  v_room uuid := current_setting('community.test_public_room_id')::uuid;
+begin
+  if (select count(*) from public.community_rooms where id = v_room) <> 0 then
+    raise exception 'banned member can still see the public room';
+  end if;
+
+  if (select count(*) from public.community_messages) <> 0 then
+    raise exception 'banned member can still read room messages';
+  end if;
+end;
+$test$;
+
+-- A moderator can update member sanctions and use the audited moderation function.
+select set_config(
+  'request.jwt.claim.sub',
+  '00000000-0000-4000-8000-000000000001',
+  true
+);
+select set_config(
+  'request.jwt.claims',
+  '{"app_metadata":{"community_role":"admin"}}',
+  true
+);
+
+update public.community_room_members
+set status = 'banned'
+where room_id = current_setting('community.test_public_room_id')::uuid
+  and user_id = '00000000-0000-4000-8000-000000000003';
+
+update public.community_reports
+set status = 'resolved'
+where message_id = current_setting('community.test_message_id')::uuid;
+
+select public.community_moderate_message(
+  current_setting('community.test_message_id')::uuid,
+  'hide',
+  'CI moderation audit test'
+);
+
+do $test$
+declare
+  v_message uuid := current_setting('community.test_message_id')::uuid;
+begin
+  if (select count(*) from public.community_reports where status = 'resolved') <> 1 then
+    raise exception 'moderator cannot update report status';
+  end if;
+
+  if (
+    select count(*)
+    from public.community_moderation_events
+    where message_id = v_message and action = 'hide'
+  ) <> 1 then
+    raise exception 'moderation action was not recorded in audit table';
+  end if;
+
+  begin
+    insert into public.community_moderation_events (
+      message_id, room_id, actor_id, action, reason
+    )
+    values (
+      v_message,
+      current_setting('community.test_public_room_id')::uuid,
+      auth.uid(),
+      'restore',
+      'Direct client insert must fail'
+    );
+    raise exception 'client unexpectedly inserted an audit event directly';
+  exception
+    when insufficient_privilege then null;
+  end;
+end;
+$test$;
+
+-- Anonymous users have no table-level access at all.
+set local role anon;
+do $test$
+begin
+  begin
+    perform count(*) from public.community_rooms;
+    raise exception 'anon unexpectedly read community rooms';
+  exception
+    when insufficient_privilege then null;
+  end;
+end;
+$test$;
+
+rollback;
