@@ -181,7 +181,7 @@ begin
     raise exception 'moderator access required' using errcode = '42501';
   end if;
 
-  if _action not in ('hide', 'restore', 'remove') then
+  if _action is null or _action not in ('hide', 'restore', 'remove') then
     raise exception 'unsupported moderation action' using errcode = '22023';
   end if;
 
