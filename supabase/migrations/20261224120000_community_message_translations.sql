@@ -25,8 +25,8 @@ create table public.community_message_translations (
   created_at timestamptz not null default now(),
   constraint community_message_translations_body_matches_status
     check (
-      (translation_status = 'ready' and translated_body is not null)
-      or (translation_status <> 'ready' and translated_body is null)
+      (translation_status in ('ready', 'needs_review') and translated_body is not null)
+      or (translation_status in ('stale', 'failed') and translated_body is null)
     ),
   constraint community_message_translations_distinct_locale
     check (source_locale = 'und' or lower(source_locale) <> lower(target_locale)),
@@ -51,6 +51,13 @@ create policy community_message_translations_read
         and m.translation_consent = true
         and m.moderation_status = 'visible'
         and (select private.community_can_read_room(m.room_id))
+        and (
+          translation_status = 'ready'
+          or (
+            translation_status = 'needs_review'
+            and (select private.community_is_moderator())
+          )
+        )
     )
   );
 
