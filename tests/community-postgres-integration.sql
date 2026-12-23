@@ -58,6 +58,7 @@ insert into auth.users (id) values
 \ir ../supabase/migrations/20261215190000_community_core.sql
 \ir ../supabase/migrations/20261217160000_community_rls_hardening.sql
 \ir ../supabase/migrations/20261217170000_community_realtime_replay_rls.sql
+\ir ../supabase/migrations/20261224120000_community_message_translations.sql
 
 begin;
 set local role authenticated;
@@ -276,17 +277,116 @@ begin
 end;
 $test$;
 
-insert into public.community_messages (room_id, author_id, original_body, original_locale)
+insert into public.community_messages (room_id, author_id, original_body, original_locale, translation_consent)
 values (
   current_setting('community.test_public_room_id')::uuid,
   auth.uid(),
   'Original message from active member',
-  'en'
+  'en',
+  true
 )
 returning id as message_id
 \gset
 
 select set_config('community.test_message_id', :'message_id', true);
+
+-- Seed the derived translation as the trusted database owner; normal client
+-- roles receive SELECT only. Original message bytes remain canonical.
+reset role;
+insert into public.community_message_translations (
+  message_id, source_locale, target_locale, source_body_sha256,
+  translated_body, translation_status, provider_key, model_id, prompt_version
+) values (
+  current_setting('community.test_message_id')::uuid,
+  'en', 'ar', repeat('a', 64),
+  'الرسالة الأصلية من عضو نشط',
+  'ready', 'local', 'ci-fixture', 'translation-fixture-v1'
+);
+
+insert into public.community_messages (
+  room_id, author_id, original_body, original_locale, translation_consent
+) values (
+  current_setting('community.test_public_room_id')::uuid,
+  '00000000-0000-4000-8000-000000000002',
+  'No translation consent',
+  'en',
+  false
+)
+returning id as no_consent_message_id
+\gset
+select set_config('community.test_no_consent_message_id', :'no_consent_message_id', true);
+
+insert into public.community_message_translations (
+  message_id, source_locale, target_locale, source_body_sha256,
+  translated_body, translation_status, provider_key, model_id, prompt_version
+) values (
+  current_setting('community.test_no_consent_message_id')::uuid,
+  'en', 'ar', repeat('b', 64),
+  'يجب ألا تظهر هذه الترجمة',
+  'ready', 'local', 'ci-fixture', 'translation-fixture-v1'
+);
+
+set local role authenticated;
+select set_config(
+  'request.jwt.claim.sub',
+  '00000000-0000-4000-8000-000000000002',
+  true
+);
+select set_config('request.jwt.claims', '{"app_metadata":{}}', true);
+
+do $test$
+declare
+  v_message uuid := current_setting('community.test_message_id')::uuid;
+  v_hidden_consent_message uuid := current_setting('community.test_no_consent_message_id')::uuid;
+begin
+  if (select count(*) from public.community_message_translations where message_id = v_message and target_locale = 'ar') <> 1 then
+    raise exception 'active member cannot read a consented translation in a readable room';
+  end if;
+
+  if (select count(*) from public.community_message_translations where message_id = v_hidden_consent_message) <> 0 then
+    raise exception 'translation was visible without original-message consent';
+  end if;
+
+  if (select original_body from public.community_messages where id = v_message) <> 'Original message from active member' then
+    raise exception 'translation replaced or mutated the canonical original';
+  end if;
+
+  begin
+    insert into public.community_message_translations (
+      message_id, source_locale, target_locale, source_body_sha256,
+      translated_body, translation_status, provider_key, model_id, prompt_version
+    ) values (
+      v_message, 'en', 'fr', repeat('c', 64),
+      'Original message from active member', 'ready', 'local', 'client-fixture', 'translation-fixture-v1'
+    );
+    raise exception 'authenticated client unexpectedly created a translation row';
+  exception
+    when insufficient_privilege then null;
+  end;
+end;
+$test$;
+
+-- A different room non-member cannot read the translation even when the source
+-- message has consented and the translation row exists.
+select set_config(
+  'request.jwt.claim.sub',
+  '00000000-0000-4000-8000-000000000003',
+  true
+);
+do $test$
+begin
+  if (select count(*) from public.community_message_translations
+      where message_id = current_setting('community.test_message_id')::uuid) <> 0 then
+    raise exception 'non-member read a translated message from a public room';
+  end if;
+end;
+$test$;
+
+select set_config(
+  'request.jwt.claim.sub',
+  '00000000-0000-4000-8000-000000000002',
+  true
+);
 
 -- Original messages cannot be updated by client roles.
 do $test$
