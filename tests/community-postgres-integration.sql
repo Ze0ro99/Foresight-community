@@ -326,6 +326,29 @@ insert into public.community_message_translations (
   'ready', 'local', 'ci-fixture', 'translation-fixture-v1'
 );
 
+insert into public.community_messages (
+  room_id, author_id, original_body, original_locale, translation_consent
+) values (
+  current_setting('community.test_private_room_id')::uuid,
+  '00000000-0000-4000-8000-000000000001',
+  'Private room source message',
+  'en',
+  true
+)
+returning id as private_message_id
+\gset
+select set_config('community.test_private_message_id', :'private_message_id', true);
+
+insert into public.community_message_translations (
+  message_id, source_locale, target_locale, source_body_sha256,
+  translated_body, translation_status, provider_key, model_id, prompt_version
+) values (
+  current_setting('community.test_private_message_id')::uuid,
+  'en', 'ar', repeat('d', 64),
+  'رسالة غرفة خاصة',
+  'ready', 'local', 'ci-fixture', 'translation-fixture-v1'
+);
+
 set local role authenticated;
 select set_config(
   'request.jwt.claim.sub',
@@ -376,8 +399,8 @@ select set_config(
 do $test$
 begin
   if (select count(*) from public.community_message_translations
-      where message_id = current_setting('community.test_message_id')::uuid) <> 0 then
-    raise exception 'non-member read a translated message from a public room';
+      where message_id = current_setting('community.test_private_message_id')::uuid) <> 0 then
+    raise exception 'non-member read a translation from a private room';
   end if;
 end;
 $test$;
