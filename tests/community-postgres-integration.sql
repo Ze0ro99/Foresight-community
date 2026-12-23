@@ -303,6 +303,16 @@ insert into public.community_message_translations (
   'ready', 'local', 'ci-fixture', 'translation-fixture-v1'
 );
 
+insert into public.community_message_translations (
+  message_id, source_locale, target_locale, source_body_sha256,
+  translated_body, translation_status, provider_key, model_id, prompt_version
+) values (
+  current_setting('community.test_message_id')::uuid,
+  'en', 'fr', repeat('e', 64),
+  'Traduction en attente de revue',
+  'needs_review', 'local', 'ci-fixture', 'translation-fixture-v1'
+);
+
 insert into public.community_messages (
   room_id, author_id, original_body, original_locale, translation_consent
 ) values (
@@ -368,6 +378,11 @@ begin
 
   if (select count(*) from public.community_message_translations where message_id = v_hidden_consent_message) <> 0 then
     raise exception 'translation was visible without original-message consent';
+  end if;
+
+  if (select count(*) from public.community_message_translations
+      where message_id = v_message and target_locale = 'fr') <> 0 then
+    raise exception 'member can read a translation that still needs moderator review';
   end if;
 
   if (select original_body from public.community_messages where id = v_message) <> 'Original message from active member' then
@@ -519,6 +534,17 @@ select set_config(
   '00000000-0000-4000-8000-000000000001',
   true
 );
+do $test$
+begin
+  if (select count(*) from public.community_message_translations
+      where message_id = current_setting('community.test_message_id')::uuid
+        and target_locale = 'fr') <> 1 then
+    raise exception 'trusted moderator cannot read a translation awaiting review';
+  end if;
+end;
+$test$;
+
+
 select set_config(
   'request.jwt.claims',
   '{"app_metadata":{"community_role":"admin"}}',
