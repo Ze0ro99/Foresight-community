@@ -25,8 +25,10 @@ CI runs schema contract tests and a PostgreSQL 16 integration suite using a mini
 
 - Pi sign-in to Supabase Auth identity mapping.
 - Persistent rooms, real messages, room joins/invites and reporting.
-- Notifications, original-preserving translation, team collaboration, voice rooms, reputation, badges and rewards.
+- Notifications, live translation workers, team collaboration, voice rooms, reputation, badges and rewards.
 - Translation billing, Pi payments, wallet signing, payouts, PFO/PFOs settlement or paid agent hosting.
+
+A separate draft migration now defines an original-preserving translation cache with per-message consent, source-body hash, target locale, provider/model provenance and RLS-protected reads. It is committed on a feature branch for review only; it has not been applied to the shared Development project, Mainnet or Community Production. No translation provider or automatic translation job is active.
 
 The preview's message composer and report actions remain disabled. The Realtime database policies are validated groundwork only; no live client or Pi-to-Supabase identity bridge is connected yet. Do not treat the sample UI as a live chat service.
 
