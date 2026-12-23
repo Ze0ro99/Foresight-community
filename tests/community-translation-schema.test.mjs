@@ -41,8 +41,9 @@ test("translation provenance, target locale and cache invalidation are constrain
   assert.match(migration, /prompt_version/);
   assert.match(migration, /unique \(message_id, target_locale, source_body_sha256, prompt_version\)/);
   assert.match(migration, /translation_status in \('ready', 'needs_review', 'stale', 'failed'\)/);
-  assert.match(migration, /translation_status = 'ready' and translated_body is not null/);
-  assert.match(migration, /translation_status <> 'ready' and translated_body is null/);
+  assert.match(migration, /translation_status in \('ready', 'needs_review'\) and translated_body is not null/);
+  assert.match(migration, /translation_status in \('stale', 'failed'\) and translated_body is null/);
+  assert.match(migration, /translation_status = 'ready'[\s\S]*translation_status = 'needs_review'[\s\S]*private\.community_is_moderator\(\)/);
 });
 
 test("storage migration does not activate a model provider or live messaging endpoint", () => {
