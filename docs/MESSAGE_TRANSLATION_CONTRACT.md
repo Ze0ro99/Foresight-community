@@ -2,7 +2,7 @@
 
 ## Status
 
-This PR adds a database contract and tests only. It does not enable Community chat, deploy a translation worker, call a model, create a Supabase translation row in a live project, or enable billing. The migration is not applied to the shared Development project, Mainnet, or Community Production.
+This PR adds the database contract and tests. On 2026-12-24, the additive migration was applied to the shared `foresight-paths-dev` project as migration version `20261224105820`, using the matching repository filename `20261224105820_community_message_translations.sql`. A transaction-scoped live PostgreSQL smoke test verified consent gating, private-room access, moderator-only `needs_review` visibility, original-message preservation and denial of client writes. The transaction was rolled back; the translation, rooms, messages and reports tables all remain empty. This does not enable Community chat, deploy a translation worker, call a model, write any lasting translation row, or enable billing. No migration was applied to Mainnet or Community Production.
 
 ## Canonical message
 
@@ -21,7 +21,7 @@ A translation is visible only when all of these are true:
 3. The requesting authenticated user can read the source room under the existing private Community room-access helper.
 4. Ordinary members see only `ready` translations; a `needs_review` translation is visible only to a trusted moderator.
 
-The translation table enables RLS. Authenticated clients receive SELECT only. They cannot insert, update or delete translation records. Anonymous users have no privileges. A future server-side translation adapter must own all cache writes and must not expose provider credentials to a browser.
+The Dev table has RLS enabled with one SELECT policy. Live grant checks confirm that `anon` has no SELECT or INSERT, `authenticated` has SELECT only and cannot insert/update/delete, and `service_role` has the server-side data privileges. The table has no policies granting anonymous access. A future server-side translation adapter must own all cache writes and must not expose provider credentials to a browser.
 
 ## Automatic translation rollout contract
 
@@ -34,4 +34,4 @@ A future adapter must:
 - Retry without mutating the original; if no permitted model is available, show the original with a clear translation-unavailable state.
 - Keep private room membership, moderation visibility and retention rules in force for translation reads.
 
-No provider is configured by this PR. The current preview remains illustrative and sending remains disabled pending the server-verified Pi-to-Supabase Auth bridge, real Supabase JWT/RLS acceptance, moderation coverage and a dedicated production data boundary.
+No provider is configured by this PR. The Development smoke test used transaction-scoped synthetic JWT claim settings to exercise PostgreSQL policies; it is not proof of a real Pi token-to-Supabase Auth bridge. The current preview remains illustrative and sending remains disabled pending server-verified Pi identity, real Pi Browser/JWT acceptance, moderation coverage and a dedicated production data boundary.
