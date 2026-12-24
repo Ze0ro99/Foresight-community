@@ -58,7 +58,7 @@ insert into auth.users (id) values
 \ir ../supabase/migrations/20261215190000_community_core.sql
 \ir ../supabase/migrations/20261217160000_community_rls_hardening.sql
 \ir ../supabase/migrations/20261217170000_community_realtime_replay_rls.sql
-\ir ../supabase/migrations/20261224120000_community_message_translations.sql
+\ir ../supabase/migrations/20261224105820_community_message_translations.sql
 
 begin;
 set local role authenticated;
