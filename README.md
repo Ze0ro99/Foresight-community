@@ -15,7 +15,7 @@ All room counts, names, timestamps and message bodies shown in the workspace are
 
 The Phase 1 schema in `supabase/migrations/20261215190000_community_core.sql` defines rooms, memberships, append-only original messages, private reports and audited moderation actions. The follow-up `20261217160000_community_rls_hardening.sql` moves privileged helpers to the non-exposed `private` schema, exposes only narrow `SECURITY INVOKER` wrappers and optimizes row-level policies. All five tables have RLS enabled.
 
-Both migrations have been applied to the **shared Foresight development project** (`foresight-paths-dev`) for schema and advisor validation only. This is not a dedicated Community database: it is shared with other existing development features. The migrations have **not** been applied to Mainnet or any Community Production database. The five Community tables contain no live user, room, message or report rows.
+Both core migrations have been applied to the **shared Foresight development project** (`foresight-paths-dev`) for schema validation only. This is not a dedicated Community database: it is shared with other existing development features. The migrations have **not** been applied to Mainnet or any Community Production database. The five core Community tables contain no live user, room, message or report rows.
 
 The follow-up Realtime migration `20261217170000_community_realtime_replay_rls.sql` scopes Broadcast read access and Broadcast/Replay persistence writes to authenticated, authorized `community:room:<uuid>` topics. It does not enable anonymous access or change the project's global Realtime setting.
 
@@ -28,7 +28,7 @@ CI runs schema contract tests and a PostgreSQL 16 integration suite using a mini
 - Notifications, live translation workers, team collaboration, voice rooms, reputation, badges and rewards.
 - Translation billing, Pi payments, wallet signing, payouts, PFO/PFOs settlement or paid agent hosting.
 
-A separate draft migration now defines an original-preserving translation cache with per-message consent, source-body hash, target locale, provider/model provenance and RLS-protected reads. It is committed on a feature branch for review only; it has not been applied to the shared Development project, Mainnet or Community Production. No translation provider or automatic translation job is active.
+The original-preserving translation migration is committed on the feature branch as `20261224105820_community_message_translations.sql` and was applied to the shared Development project on 2026-12-24. Its recorded migration version now matches the repository filename. A transaction-scoped PostgreSQL smoke test verified consent, room membership, moderator review visibility, canonical-original preservation and client write denial; the test rolled back and left the translation, room, message and report tables at zero rows. No translation provider, automatic translation job, live translation row, Mainnet migration or Community Production migration is active.
 
 The preview's message composer and report actions remain disabled. The Realtime database policies are validated groundwork only; no live client or Pi-to-Supabase identity bridge is connected yet. Do not treat the sample UI as a live chat service.
 
